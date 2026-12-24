@@ -1,150 +1,103 @@
 # CodeUp
 
-Plataforma para desenvolvedores praticarem lógica de programação em Python: o usuário resolve desafios, submete a solução em um arquivo `.py` e recebe validação automática comparando a saída com casos de teste cadastrados.
+A platform to practice programming logic in Python. The user downloads a challenge, submits a `.py` file, and the platform runs it against the registered test cases and says whether it passed.
 
-## Arquitetura
+The interface is in Portuguese.
 
-O projeto é um monorepo multi-serviço orquestrado via Docker Compose, com três aplicações independentes:
+![Challenge dashboard: challenge 1 was submitted and approved, challenge 2 is open for a submission](docs/submit.png)
 
-- **`next/`** — Frontend em Next.js (App Router) com NextAuth para autenticação, TanStack Query, Radix UI/Shadcn e Tailwind CSS.
-- **`nodejs/`** — API REST em Node.js com Fastify, Prisma ORM (PostgreSQL) e upload de arquivos para o Firebase Storage. Contém rotas para `challenge`, `test-case`, `run` (submissões) e `user`.
-- **`php/`** — Serviço validador (`index.php`) responsável por executar o código Python submetido e comparar sua saída com os casos de teste.
-- **PostgreSQL** — banco relacional, subindo como container via `docker-compose.yml` (imagem `bitnami/postgresql`).
-- **pgAdmin** — interface de administração do banco, também definida no `docker-compose.yml`.
+Admins manage the challenges and their test cases:
 
-Fluxo de submissão: o frontend envia o arquivo `.py` para a API Node.js, que armazena no Firebase Storage e aciona o validador PHP; o PHP baixa o arquivo, executa o Python e retorna o resultado (aprovado/reprovado) para a API, que atualiza o status da submissão.
+![Admin page with the list of challenges](docs/admin.png)
 
-## Pré-requisitos
+## How a submission works
 
-- Docker e Docker Compose
-- Node.js 22 (usado nas imagens Docker do `next` e do `nodejs`)
-- pnpm 10.13.1 (definido em `packageManager` nos `package.json`)
-- Conta/projeto no Firebase (Storage) para a API Node.js
-- PostgreSQL (fornecido via Docker Compose, não precisa instalar localmente)
-
-## Variáveis de ambiente
-
-Cada serviço tem seu próprio arquivo de ambiente. Copie os exemplos existentes antes de rodar:
-
-```bash
-cp example.env .env
-cp next/example.env next/.env
-cp php/example.env php/.env
+```mermaid
+sequenceDiagram
+    participant W as Web (Next.js)
+    participant A as API (Fastify)
+    participant F as Firebase Storage
+    participant V as Validator (PHP)
+    participant R as Runner (Python)
+    W->>A: upload the .py file
+    A->>F: store the file
+    W->>A: validate the submission
+    A->>V: validate run N
+    V->>A: get the file URL and the test cases
+    V->>F: download the file
+    V->>R: code + input of each test case
+    R-->>V: output
+    V-->>A: approved or not, and the error
+    A-->>W: result
 ```
 
-**Raiz / `next/.env`** (ver `example.env` e `next/example.env`):
-- `NEXTAUTH_SECRET`
-- `NEXTAUTH_URL`
-- `NEXT_PUBLIC_API_URL`
-- `NEXT_PUBLIC_API_BASE_URL`
-- `API_URL`
-- `NEXT_PUBLIC_VALIDATOR_API_URL`
+The runner is a separate container without network access. Each execution has limits of time, memory, output and processes, set at the top of [`runner/server.py`](runner/server.py).
 
-**`php/.env`** (ver `php/example.env`):
-- `API_BASE_URL`
+## Architecture
 
-**`nodejs/.env`** — não há `example.env` neste serviço; as variáveis exigidas estão declaradas em `nodejs/src/config/env.ts`:
-- `NODE_ENV` (`development` | `test` | `production`, padrão `development`)
-- `DATABASE_URL`
-- `PORT` (padrão `3333`)
-- `JWT_SECRET`
-- `ADMIN_USERNAME`
-- `ADMIN_PASSWORD`
-- `FIREBASE_API_KEY`
-- `FIREBASE_AUTH_DOMAIN`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_STORAGE_BUCKET`
-- `FIREBASE_MESSAGING_SENDER_ID`
-- `FIREBASE_APP_ID`
-- `FIREBASE_MEASUREMENT_ID` (opcional)
-
-**Postgres/pgAdmin** (usadas pelo `docker-compose.yml`, com defaults se não definidas): `DATABASE_USER`, `DATABASE_PASSWORD`, `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`.
-
-## Executando com Docker
-
-```bash
-# build + subir todos os serviços (produção)
-pnpm docker-compose:prod
-
-# build + subir em modo desenvolvimento (hot-reload)
-pnpm docker-compose:dev
-
-# derrubar os serviços
-pnpm docker-compose:down
-```
-
-Serviços expostos (conforme `docker-compose.yml`):
-
-| Serviço | Porta local |
+| Folder | What it is |
 | --- | --- |
-| Frontend (Next.js) | 3000 |
-| API (Node.js) | 3030 |
-| Validador (PHP) | 8000 |
-| PostgreSQL | 5433 |
-| pgAdmin | 8081 |
+| `next/` | Web app: Next.js (App Router), NextAuth, TanStack Query, Radix UI/shadcn, Tailwind CSS |
+| `nodejs/` | REST API: Fastify, Zod, Prisma with PostgreSQL, Firebase Storage for the files |
+| `php/` | Validator: compares the output of a submission with the test cases |
+| `runner/` | Isolated container that executes the submitted Python |
 
-## Executando localmente (sem Docker)
+Docker Compose starts the four services, PostgreSQL and pgAdmin.
 
-**Frontend:**
+## Running it
+
+You need Docker with Compose, pnpm, and a Firebase project with Storage.
+
+1. Create the environment files:
+
+   ```bash
+   cp example.env .env
+   cp next/example.env next/.env
+   cp php/example.env php/.env
+   ```
+
+2. Fill them in:
+   - `.env` and `next/.env`: `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_API_BASE_URL`, `API_URL`, `NEXT_PUBLIC_VALIDATOR_API_URL`.
+   - `php/.env`: `API_BASE_URL`, the API address as seen from the validator container.
+   - `nodejs/.env` has no example file. The variables are declared in [`nodejs/src/config/env.ts`](nodejs/src/config/env.ts): `DATABASE_URL`, `PORT` (use `3030`, the port that Compose publishes), `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` and the `FIREBASE_*` values.
+
+3. Start everything:
+
+   ```bash
+   pnpm docker-compose:prod   # or docker-compose:dev, with hot reload
+   ```
+
+The API creates the admin user on the first start.
+
+| Service | Production | Development |
+| --- | --- | --- |
+| Web | 3000 | 3001 |
+| API (docs at `/docs`) | 3030 | 3030 |
+| Validator | 8000 | 8000 |
+| PostgreSQL | 5433 | 5433 |
+| pgAdmin | 8081 | 8081 |
+
+`pnpm docker-compose:down` stops the services **and deletes the database volume**.
+
+## Tests
+
 ```bash
-cd next
-pnpm install
-pnpm dev          # http://localhost:3001
-pnpm dev:turbopack  # http://localhost:3000, usando Turbopack
+# API
+cd nodejs && pnpm install && pnpm generate && pnpm test
+
+# Validator and runner, with a fake API (needs only Docker)
+docker compose -p codeup-test -f docker-compose.validator-test.yml up --build --exit-code-from tests
 ```
 
-**API Node.js:**
-```bash
-cd nodejs
-pnpm install
-pnpm dev
-```
+## Known limitations
 
-Banco de dados (Prisma, dentro de `nodejs/`):
-```bash
-pnpm generate   # gera o Prisma Client
-pnpm migrate    # roda as migrações
-pnpm studio     # abre o Prisma Studio
-pnpm format     # formata os arquivos .prisma
-pnpm seed       # popula o banco (services/seed.ts)
-```
+- Submissions only run Python, and only with the standard library.
+- Executions share one container. Each has its own user and limits, but they share the same kernel, which is weaker than a virtual machine per submission.
+- The output is compared without looking at upper and lower case or repeated spaces, so challenges where these matter cannot be checked.
+- A program that prints the right output and then crashes is still approved.
+- Tests cover user permissions and the validator. The web app and the other API routes have none.
+- The role of the user is stored in the token, so a role change only takes effect after a new login.
 
-## Build de produção
+## License
 
-```bash
-cd next && pnpm build && pnpm start
-cd nodejs && pnpm build && pnpm start
-```
-
-## Estrutura do projeto
-
-```
-codeup/
-├── next/                 # Frontend Next.js
-│   └── src/
-│       ├── app/          # App Router (rotas, layout, auth)
-│       ├── components/   # Componentes de UI
-│       ├── modules/      # auth, challenge, dashboard, test-case
-│       └── hooks/        # Hooks para consumo da API
-├── nodejs/               # API Fastify
-│   ├── prisma/schema/    # Modelos e migrações (challenge, run, test-case, user)
-│   └── src/
-│       ├── routes/       # challenge, test-case, run, user, auth
-│       ├── services/     # Regras de negócio e integração com Firebase
-│       ├── middlewares/  # Autenticação e checagem de admin
-│       └── schemas/      # Validação com Zod
-├── php/                  # Validador (executa o Python submetido)
-└── docker-compose.yml    # Orquestração dos serviços
-```
-
-## Testes
-
-Não há testes automatizados configurados no projeto atualmente.
-
-## Licença
-
-MIT — ver o arquivo `LICENSE`.
-
-## Notas
-
-Este é um projeto pessoal em desenvolvimento contínuo, mantido conforme disponibilidade.
+[Apache License 2.0](LICENSE)
