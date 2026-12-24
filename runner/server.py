@@ -74,7 +74,9 @@ def execute(code, stdin, uid):
         command = [
             "prlimit",
             f"--as={MEMORY_LIMIT_BYTES}",
-            f"--cpu={TIME_LIMIT_SECONDS}",
+            # Soft limit below the hard one: the kernel then sends SIGXCPU, and
+            # not SIGKILL, which would look like the memory limit.
+            f"--cpu={TIME_LIMIT_SECONDS}:{TIME_LIMIT_SECONDS + 1}",
             f"--fsize={OUTPUT_LIMIT_BYTES}",
             f"--nproc={MAX_PROCESSES}",
             "--msgqueue=0",
