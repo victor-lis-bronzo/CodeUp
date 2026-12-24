@@ -52,6 +52,13 @@ services:
     env_file:
       - ./php/.env
 
+  # Executes the submitted code, without network access.
+  codeup-runner:
+    extends:
+      file: docker-compose.runner.yml
+      service: codeup-runner
+    container_name: codeup-runner
+
   codeup-next:
     container_name: codeup-next
     dns:
