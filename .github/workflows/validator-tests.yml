@@ -1,0 +1,19 @@
+name: Validator tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          docker compose -p codeup-test -f docker-compose.validator-test.yml
+          up --build --exit-code-from tests

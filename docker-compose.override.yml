@@ -42,13 +42,22 @@ services:
       - "8000:80"
     volumes:
       - ./php:/var/www/html
+      - runner_socket:/run/runner
     networks:
       - local-network
     depends_on:
       - codeup-postgres-db
+      - codeup-runner
     restart: always
     env_file:
       - ./php/.env
+
+  # Executes the submitted code, without network access.
+  codeup-runner:
+    extends:
+      file: docker-compose.runner.yml
+      service: codeup-runner
+    container_name: codeup-runner
 
   codeup-next:
     container_name: codeup-next
@@ -160,6 +169,7 @@ volumes:
   db_volume:
   pgadmin_data:
   php_data:
+  runner_socket:
 
 networks:
   local-network:
