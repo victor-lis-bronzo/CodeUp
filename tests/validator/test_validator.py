@@ -82,6 +82,16 @@ class ValidatorTest(unittest.TestCase):
         code = "print('ok', flush=True)\nwhile True: pass"
         self.assert_refused(validate(code, ("", "ok")), "Tempo limite excedido.")
 
+    def test_cpu_time_limit(self):
+        # Two threads use up the CPU time before the clock reaches the limit.
+        code = """
+import hashlib, threading
+def work():
+    while True: hashlib.pbkdf2_hmac('sha256', b'a', b'b', 200000)
+for _ in range(2): threading.Thread(target=work).start()
+"""
+        self.assert_refused(validate(code, ("", "ok")), "Tempo limite excedido.")
+
     def test_memory_limit(self):
         code = "data = 'x' * (1024 ** 3)\nprint('ok')"
         self.assert_refused(validate(code, ("", "ok")), "Limite de memória excedido.")
