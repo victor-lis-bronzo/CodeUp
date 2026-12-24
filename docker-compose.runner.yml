@@ -1,0 +1,33 @@
+# Isolated container that executes the submitted Python code. It is shared by
+# the other compose files through "extends".
+services:
+  codeup-runner:
+    build:
+      context: ./runner
+    # Reaps the processes that a submission leaves behind.
+    init: true
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /work:mode=0755,size=64m
+      # Docker mounts it writable for everybody by default.
+      - /dev/shm:mode=0755,size=1m
+    volumes:
+      - runner_socket:/run/runner
+    cap_drop:
+      - ALL
+    # Only what the server needs to run each submission as another user.
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    restart: unless-stopped
+
+volumes:
+  runner_socket:

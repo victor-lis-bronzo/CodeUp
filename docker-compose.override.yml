@@ -42,10 +42,12 @@ services:
       - "8000:80"
     volumes:
       - ./php:/var/www/html
+      - runner_socket:/run/runner
     networks:
       - local-network
     depends_on:
       - codeup-postgres-db
+      - codeup-runner
     restart: always
     env_file:
       - ./php/.env
@@ -160,6 +162,7 @@ volumes:
   db_volume:
   pgadmin_data:
   php_data:
+  runner_socket:
 
 networks:
   local-network:

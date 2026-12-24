@@ -1,0 +1,27 @@
+# Tests of the PHP validator with the real runner and a fake API:
+# docker compose -p codeup-test -f docker-compose.validator-test.yml up \
+#   --build --exit-code-from tests
+services:
+  codeup-runner:
+    extends:
+      file: docker-compose.runner.yml
+      service: codeup-runner
+
+  codeup-php:
+    build:
+      context: ./php
+    environment:
+      API_BASE_URL: http://tests:8000
+    volumes:
+      - runner_socket:/run/runner
+    depends_on:
+      - codeup-runner
+
+  tests:
+    build:
+      context: ./tests/validator
+    depends_on:
+      - codeup-php
+
+volumes:
+  runner_socket:
