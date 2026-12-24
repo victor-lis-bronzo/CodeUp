@@ -19,12 +19,30 @@ export function updateUser(app: FastifyTypedInstance) {
           204: z.object({
             message: z.string(),
           }),
+          403: z.object({
+            error: z.string(),
+          }),
         },
       },
     },
     async (request, reply) => {
       const { id } = request.params;
       const { name, email, password, username, userType, isActive } = request.body;
+
+      if (request.user?.type !== "ADMIN") {
+        if (request.user?.id !== id) {
+          return reply.status(403).send({
+            error: "Access denied: you can only update your own profile",
+          });
+        }
+
+        if (userType !== undefined || isActive !== undefined) {
+          return reply.status(403).send({
+            error: "Access denied: only admins can change userType or isActive",
+          });
+        }
+      }
+
       await UserService.updateUser(id, {
         name,
         username,

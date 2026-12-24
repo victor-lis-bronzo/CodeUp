@@ -25,7 +25,6 @@ import { authRoutes } from "./routes/auth";
 import { guestRoutes } from "./routes/_guest";
 import { userRoutes } from "./routes/user";
 import { challengeRoutes } from "./routes/challenge";
-import { uploadRoutes } from "./routes/uploadRoutes";
 import { runRoutes } from "./routes/run";
 import { testCaseRoutes } from "./routes/test-case";
 
@@ -98,7 +97,6 @@ app.addHook("onRequest", async (request) => {
 
 app.register(authRoutes, { prefix: "/auth" });
 app.register(guestRoutes);
-// app.register(uploadRoutes);
 
 app.register((app) => {
   app.addHook("preHandler", authenticate);
